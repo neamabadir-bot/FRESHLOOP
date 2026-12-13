@@ -7,31 +7,43 @@ const TODAY = '2026-11-22';
 let app;
 let auth;
 
-async function registerUser(email = 'dana@example.com') {
-  const res = await request(app).post('/api/auth/register').send({ name: 'Dana', email, password: 'password123' });
-  return { Authorization: `Bearer ${res.body.token}` };
+// Stand-in for Neon Auth: a token "test:<user id>:<email>:<name>" is accepted, anything else is rejected.
+// The real verifier (server/auth.js) checks Neon Auth JWTs against the branch's public keys.
+async function fakeVerifyToken(token) {
+  const [kind, sub, email, name] = token.split(':');
+  if (kind !== 'test' || !sub) throw new Error('bad token');
+  return { sub, email, name };
+}
+
+function signIn(sub = 'auth-dana', email = 'dana@example.com', name = 'Dana') {
+  return { Authorization: `Bearer test:${sub}:${email}:${name}` };
 }
 
 beforeEach(async () => {
-  app = createApp(await openTestDb(), { today: () => TODAY });
-  auth = await registerUser();
+  app = createApp(await openTestDb(), { today: () => TODAY, verifyToken: fakeVerifyToken });
+  auth = signIn();
 });
 
 describe('auth', () => {
-  it('registers, rejects duplicates and weak passwords, and logs in', async () => {
-    const dup = await request(app).post('/api/auth/register').send({ name: 'X', email: 'DANA@example.com', password: 'password123' });
-    expect(dup.status).toBe(409);
-    const weak = await request(app).post('/api/auth/register').send({ name: 'X', email: 'x@example.com', password: 'short' });
-    expect(weak.body.error).toBe('weak_password');
-    const bad = await request(app).post('/api/auth/login').send({ email: 'dana@example.com', password: 'wrong-password' });
+  it('protects the API: no token or an invalid token is rejected', async () => {
+    expect((await request(app).get('/api/items')).status).toBe(401);
+    const bad = await request(app).get('/api/items').set({ Authorization: 'Bearer not-a-neon-token' });
     expect(bad.status).toBe(401);
-    const ok = await request(app).post('/api/auth/login').send({ email: 'dana@example.com', password: 'password123' });
-    expect(ok.status).toBe(200);
-    expect(ok.body.user).toMatchObject({ name: 'Dana', notifications_enabled: true });
+    expect(bad.body.error).toBe('invalid_token');
   });
 
-  it('protects the API', async () => {
-    expect((await request(app).get('/api/items')).status).toBe(401);
+  it('creates the app profile from the Neon Auth user on the first request, once', async () => {
+    const first = await request(app).get('/api/me').set(auth);
+    expect(first.status).toBe(200);
+    expect(first.body.user).toMatchObject({ name: 'Dana', email: 'dana@example.com', notifications_enabled: true, language: 'en' });
+    const again = await request(app).get('/api/me').set(auth);
+    expect(again.body.user.id).toBe(first.body.user.id);
+  });
+
+  it('keeps settings the user changed', async () => {
+    await request(app).patch('/api/me').set(auth).send({ name: 'Dana K', language: 'he' });
+    const me = (await request(app).get('/api/me').set(auth)).body.user;
+    expect(me).toMatchObject({ name: 'Dana K', language: 'he' });
   });
 });
 
@@ -55,7 +67,7 @@ describe('inventory', () => {
   });
 
   it("keeps users' inventories separate", async () => {
-    const other = await registerUser('omar@example.com');
+    const other = signIn('auth-omar', 'omar@example.com', 'Omar');
     const { body } = await request(app).post('/api/items').set(auth).send({ name: 'Bread' });
     expect((await request(app).get(`/api/items/${body.item.id}`).set(other)).status).toBe(404);
   });

@@ -158,6 +158,7 @@ const STRINGS = {
     err_invalid_name: 'Please enter a name.',
     err_generic: 'Something went wrong. Please try again.',
     err_network: 'Cannot reach the server. Is it running?',
+    err_too_many_attempts: 'Too many attempts. Please wait a minute and try again.',
   },
   he: {
     tagline: 'משתמשים במה שיש, לפני שזה מתקלקל.',
@@ -303,6 +304,7 @@ const STRINGS = {
     err_invalid_name: 'נא להזין שם.',
     err_generic: 'משהו השתבש. נסו שוב.',
     err_network: 'אין חיבור לשרת. האם הוא פועל?',
+    err_too_many_attempts: 'יותר מדי ניסיונות. המתינו דקה ונסו שוב.',
   },
 };
 

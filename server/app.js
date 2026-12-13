@@ -1,10 +1,9 @@
 // FRESHLOOP REST API. createApp(db) is exported separately from index.js so tests can use an in-process Postgres.
 import express from 'express';
-import { hashPassword, verifyPassword, signToken, requireAuth } from './auth.js';
+import { createNeonAuthVerifier, requireAuth } from './auth.js';
 import { itemStatus, dueAlertKinds, todayISO } from './expiry.js';
 
 export const UNITS = ['pcs', 'kg', 'g', 'L', 'ml', 'pack'];
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function publicUser(u) {
@@ -88,7 +87,12 @@ const toId = (v) => {
   return Number.isInteger(n) && n > 0 && n <= MAX_INT ? n : null;
 };
 
-export function createApp(db, { today = todayISO } = {}) {
+/**
+ * verifyToken checks a Neon Auth JWT and returns its claims. Tests pass a fake one;
+ * by default it verifies real tokens against NEON_AUTH_BASE_URL.
+ */
+export function createApp(db, { today = todayISO, verifyToken } = {}) {
+  const verify = verifyToken ?? createNeonAuthVerifier();
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
@@ -104,33 +108,9 @@ export function createApp(db, { today = todayISO } = {}) {
   const getUser = (id) => db.one('SELECT * FROM users WHERE id = $1', [id]);
 
   // ---------- Auth ----------
-  route('post', '/api/auth/register', async (req, res) => {
-    const name = String(req.body.name ?? '').trim();
-    const email = String(req.body.email ?? '').trim().toLowerCase();
-    const password = String(req.body.password ?? '');
-    const language = ['en', 'he'].includes(req.body.language) ? req.body.language : 'en';
-    if (!name) return res.status(400).json({ error: 'invalid_name' });
-    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'invalid_email' });
-    if (password.length < 8) return res.status(400).json({ error: 'weak_password' });
-    const user = await db.one(
-      `INSERT INTO users (email, name, password_hash, language) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (email) DO NOTHING RETURNING *`,
-      [email, name, hashPassword(password), language]
-    );
-    if (!user) return res.status(409).json({ error: 'email_taken' });
-    res.status(201).json({ token: signToken(user.id), user: publicUser(user) });
-  });
-
-  route('post', '/api/auth/login', async (req, res) => {
-    const email = String(req.body.email ?? '').trim().toLowerCase();
-    const user = await db.one('SELECT * FROM users WHERE email = $1', [email]);
-    if (!user || !verifyPassword(String(req.body.password ?? ''), user.password_hash)) {
-      return res.status(401).json({ error: 'wrong_credentials' });
-    }
-    res.json({ token: signToken(user.id), user: publicUser(user) });
-  });
-
-  app.use('/api', requireAuth);
+  // Sign-up, sign-in and sign-out happen directly between the app and Neon Auth.
+  // Every /api route below needs a valid Neon Auth token.
+  app.use('/api', requireAuth(db, verify));
 
   // ---------- Profile & settings ----------
   route('get', '/api/me', async (req, res) => {

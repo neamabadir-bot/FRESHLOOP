@@ -24,15 +24,22 @@ const parseTimestamp = (v) => new Date(v).toISOString();
 const parseInt8 = (v) => Number(v);
 
 export const SCHEMA = `
+-- The app's own profile for each person. Sign-in itself (passwords, sessions) is handled by Neon Auth,
+-- which keeps its users in the neon_auth schema; auth_user_id is that user's id (the JWT "sub").
 CREATE TABLE IF NOT EXISTS users (
   id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  email         TEXT NOT NULL UNIQUE,
+  auth_user_id  TEXT UNIQUE,
+  email         TEXT NOT NULL,
   name          TEXT NOT NULL,
-  password_hash TEXT NOT NULL,
   notifications_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   language      TEXT NOT NULL DEFAULT 'en',
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Upgrade databases created before the move to Neon Auth (they had their own password column).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_user_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_auth_user_id_key ON users(auth_user_id);
+ALTER TABLE users DROP COLUMN IF EXISTS password_hash;
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_email_key;
 
 CREATE TABLE IF NOT EXISTS receipts (
   id         INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
