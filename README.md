@@ -2,7 +2,7 @@
 
 **FRESHLOOP** is a smart food-management app that helps households – starting with **students living alone or with roommates** – know what food they have at home, track expiry dates, and use products before they go to waste.
 
-This repository contains the **first version (MVP)** defined in the project specification (updated version of 1.11.2026, after the lecturer's feedback). It is a mobile-first web app (installable on Android and iPhone home screens) with a Node.js server and a SQLite database.
+This repository contains the **first version (MVP)** defined in the project specification (updated version of 1.11.2026, after the lecturer's feedback). It is a mobile-first web app (installable on Android and iPhone home screens) with a Node.js server and a **Neon Postgres** database.
 
 ---
 
@@ -36,7 +36,7 @@ AI recipe suggestions, personal AI agent (text / voice / quick actions), smart s
 - **Front end:** React 18 + Vite, React Router, lucide-react icons, mobile-first CSS (no UI framework)
 - **OCR:** [Tesseract.js](https://github.com/naptha/tesseract.js) (Hebrew + English) – runs **on the device**, the photo is never uploaded
 - **Back end:** Node.js + Express, JWT login tokens, passwords hashed with scrypt
-- **Database:** SQLite via Node's built-in `node:sqlite` (no database server to install)
+- **Database:** [Neon](https://neon.com) serverless Postgres, through `@neondatabase/serverless` (connects over port 443, so it also works on networks that block port 5432). Tests use [PGlite](https://pglite.dev), an in-process Postgres, so they need no network.
 - **Tests:** Vitest + Supertest
 - **Installable app (PWA):** web manifest + service worker (also used for phone notifications)
 
@@ -47,7 +47,7 @@ freshloop/
 ├── server/
 │   ├── index.js          # starts the server (also serves the built app in production)
 │   ├── app.js            # REST API: auth, items, receipts, dashboard, notifications
-│   ├── db.js             # SQLite schema
+│   ├── db.js             # Postgres schema + Neon connection
 │   ├── auth.js           # password hashing + JWT
 │   └── expiry.js         # expiry status + alert rules (3 days before / on the day)
 ├── src/
@@ -76,6 +76,13 @@ freshloop/
 npm install
 ```
 
+### 2b. Connect to Neon
+The data is stored in the Neon project **freshloop**. Copy `.env.example` to `.env` and set `DATABASE_URL` to the **pooled** connection string of a branch:
+- Neon console → project *freshloop* → **Connect** → pick the branch → turn on *Connection pooling* → copy, or
+- with the Neon CLI: `neon connection-string dev --project-id quiet-moon-71214997 --pooled`
+
+Use the **`dev`** branch while developing and `production` only for the deployed app. Each team member can create their own branch (`neon branches create --name dev-<name>`) to experiment without affecting others. The tables are created automatically the first time the server starts.
+
 ### 3. Start in development mode
 ```bash
 npm run dev
@@ -84,7 +91,7 @@ This starts two things together:
 - the API server on <http://localhost:3001>
 - the app on **<http://localhost:5173>** ← open this one
 
-Create an account and start adding products. Data is stored in `data/freshloop.db` (created automatically).
+Create an account and start adding products. Data is stored in the Neon branch from `DATABASE_URL`.
 
 ### 4. Open it on your phone
 1. Connect the phone to the **same Wi-Fi** as the computer.
@@ -97,7 +104,7 @@ Create an account and start adding products. Data is stored in `data/freshloop.d
 npm run build     # builds the app into dist/
 npm start         # serves app + API on http://localhost:3001
 ```
-Set `JWT_SECRET` (see `.env.example` – copy it to `.env`) before deploying anywhere public.
+Set `DATABASE_URL` (the `production` branch) and `JWT_SECRET` (see `.env.example`) in your hosting provider before deploying anywhere public.
 
 ---
 
@@ -134,7 +141,7 @@ npm test
    git remote add origin https://github.com/<your-username>/freshloop.git
    git push -u origin main
    ```
-`node_modules/`, `dist/`, the database (`data/`) and `.env` are excluded by `.gitignore`, so no personal data or secrets are uploaded.
+`node_modules/`, `dist/` and `.env` (which holds the Neon password) are excluded by `.gitignore`, so no personal data or secrets are uploaded.
 
 ---
 

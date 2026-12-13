@@ -2,8 +2,8 @@
 
 export function formatDate(iso, lang) {
   if (!iso) return '—';
-  // Dates without a time are YYYY-MM-DD; server timestamps are "YYYY-MM-DD HH:MM:SS" in UTC.
-  const d = iso.length === 10 ? new Date(`${iso}T00:00:00`) : new Date(`${iso.replace(' ', 'T')}Z`);
+  // Dates without a time are YYYY-MM-DD (local day); server timestamps are full ISO strings in UTC.
+  const d = iso.length === 10 ? new Date(`${iso}T00:00:00`) : new Date(iso);
   return d.toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
