@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { openDb } from '../server/db.js';
+import { openTestDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
 
 const TODAY = '2026-11-22';
@@ -13,7 +13,7 @@ async function registerUser(email = 'dana@example.com') {
 }
 
 beforeEach(async () => {
-  app = createApp(openDb(':memory:'), { today: () => TODAY });
+  app = createApp(await openTestDb(), { today: () => TODAY });
   auth = await registerUser();
 });
 

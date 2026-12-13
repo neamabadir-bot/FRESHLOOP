@@ -1,72 +1,146 @@
-// SQLite database (Node's built-in node:sqlite module – no native packages needed).
-import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// Postgres database on Neon (https://neon.com).
+// The server connects with DATABASE_URL (use the *pooled* connection string from the Neon console).
+// Tests run the same SQL against PGlite, an in-process Postgres, so they need no network or Neon account.
+//
+// Both back ends are wrapped in the same small interface:
+//   db.query(sql, params)  -> array of rows
+//   db.one(sql, params)    -> first row or undefined
+//   db.transaction(async (tx) => { await tx.query(...) })
+//   db.close()
+// Neon's serverless driver speaks the normal Postgres protocol over WebSockets (port 443),
+// so it also works on networks that block the usual Postgres port 5432. Its Pool has the same API as node-postgres.
+import { Pool, types as pgTypes } from '@neondatabase/serverless';
 
-const DEFAULT_DB = join(dirname(fileURLToPath(import.meta.url)), '..', 'data', 'freshloop.db');
+const DATE_OID = 1082;
+const TIMESTAMPTZ_OID = 1184;
+const INT8_OID = 20;
 
-// Loaded via require so test tooling (Vite/Vitest) does not try to bundle this newer built-in module.
-const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
+// Keep values JSON-friendly and identical to what the app already expects:
+//  - DATE stays a 'YYYY-MM-DD' string (no time-zone shifts),
+//  - timestamps become ISO strings in UTC,
+//  - COUNT(*) and other bigints become numbers.
+const parseDate = (v) => v;
+const parseTimestamp = (v) => new Date(v).toISOString();
+const parseInt8 = (v) => Number(v);
 
-const SCHEMA = `
+export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   email         TEXT NOT NULL UNIQUE,
   name          TEXT NOT NULL,
   password_hash TEXT NOT NULL,
-  notifications_enabled INTEGER NOT NULL DEFAULT 1,
+  notifications_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   language      TEXT NOT NULL DEFAULT 'en',
-  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS receipts (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  id         INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   store      TEXT,
   raw_text   TEXT,
   item_count INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- One row per food product in the user's personal inventory.
 -- Removed products are kept (removed_at set) so consumed/thrown reports are not lost.
 CREATE TABLE IF NOT EXISTS items (
-  id             INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  receipt_id     INTEGER REFERENCES receipts(id) ON DELETE SET NULL,
-  name           TEXT NOT NULL,
-  quantity       REAL NOT NULL DEFAULT 1,
-  unit           TEXT NOT NULL DEFAULT 'pcs',
-  price          REAL,
-  expiry_date    TEXT,              -- YYYY-MM-DD, entered/confirmed by the user
-  expiry_type    TEXT NOT NULL DEFAULT 'use_by' CHECK (expiry_type IN ('use_by','best_before')),
-  source         TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','receipt')),
-  last_checked_at TEXT,             -- last time the user confirmed the remaining quantity
-  removed_at     TEXT,
-  removal_type   TEXT CHECK (removal_type IN ('consumed','thrown')),
-  removal_reason TEXT,
-  created_at     TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at     TEXT NOT NULL DEFAULT (datetime('now'))
+  id              INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  receipt_id      INTEGER REFERENCES receipts(id) ON DELETE SET NULL,
+  name            TEXT NOT NULL,
+  quantity        DOUBLE PRECISION NOT NULL DEFAULT 1,
+  unit            TEXT NOT NULL DEFAULT 'pcs',
+  price           DOUBLE PRECISION,
+  expiry_date     DATE,              -- entered/confirmed by the user
+  expiry_type     TEXT NOT NULL DEFAULT 'use_by' CHECK (expiry_type IN ('use_by','best_before')),
+  source          TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','receipt')),
+  last_checked_at TIMESTAMPTZ,       -- last time the user confirmed the remaining quantity
+  removed_at      TIMESTAMPTZ,
+  removal_type    TEXT CHECK (removal_type IN ('consumed','thrown')),
+  removal_reason  TEXT,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_items_user ON items(user_id, removed_at);
 
 CREATE TABLE IF NOT EXISTS notifications (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   item_id     INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
   kind        TEXT NOT NULL CHECK (kind IN ('three_days','expiry_day')),
-  expiry_date TEXT NOT NULL,        -- the date the alert was generated for (re-alert if the date changes)
-  read_at     TEXT,
-  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  expiry_date DATE NOT NULL,         -- the date the alert was generated for (re-alert if the date changes)
+  read_at     TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (item_id, kind, expiry_date)
 );
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at);
 `;
 
-export function openDb(file = process.env.DB_FILE || DEFAULT_DB) {
-  if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
-  const db = new DatabaseSync(file);
-  db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
-  db.exec(SCHEMA);
+function wrap({ query, transaction, close }) {
+  const db = {
+    query,
+    one: async (sql, params) => (await query(sql, params))[0],
+    transaction,
+    close,
+  };
   return db;
+}
+
+/** Connects to Neon (or any Postgres) and makes sure the tables exist. */
+export async function openDb(connectionString = process.env.DATABASE_URL) {
+  if (!connectionString) {
+    throw new Error(
+      'DATABASE_URL is not set. Copy .env.example to .env and paste the pooled connection string from the Neon console.'
+    );
+  }
+  const types = {
+    getTypeParser(oid, format) {
+      if (oid === DATE_OID) return parseDate;
+      if (oid === TIMESTAMPTZ_OID) return parseTimestamp;
+      if (oid === INT8_OID) return parseInt8;
+      return pgTypes.getTypeParser(oid, format);
+    },
+  };
+  const pool = new Pool({ connectionString, types, max: 5 });
+  // An idle connection can be dropped (for example when Neon scales the compute to zero): log it, don't crash.
+  pool.on('error', (err) => console.error('[db] idle connection error:', err.message));
+  const run = (client) => async (sql, params = []) => (await client.query(sql, params)).rows;
+
+  const db = wrap({
+    query: run(pool),
+    async transaction(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const result = await fn({ query: run(client) });
+        await client.query('COMMIT');
+        return result;
+      } catch (e) {
+        await client.query('ROLLBACK');
+        throw e;
+      } finally {
+        client.release();
+      }
+    },
+    close: () => pool.end(),
+  });
+  await pool.query(SCHEMA);
+  return db;
+}
+
+/** In-process Postgres for tests (no network). */
+export async function openTestDb() {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const pglite = new PGlite({
+    parsers: { [DATE_OID]: parseDate, [TIMESTAMPTZ_OID]: parseTimestamp, [INT8_OID]: parseInt8 },
+  });
+  await pglite.exec(SCHEMA);
+  const run = (client) => async (sql, params = []) => (await client.query(sql, params)).rows;
+  return wrap({
+    query: run(pglite),
+    transaction: (fn) => pglite.transaction((tx) => fn({ query: run(tx) })),
+    close: () => pglite.close(),
+  });
 }

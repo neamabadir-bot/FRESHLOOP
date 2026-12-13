@@ -9,7 +9,7 @@ import { createApp } from './app.js';
 // A --port=NNNN argument (used by `npm run dev`) wins over the PORT environment variable.
 const portArg = process.argv.find((a) => a.startsWith('--port='));
 const PORT = Number(portArg?.split('=')[1]) || Number(process.env.PORT) || 3001;
-const db = openDb();
+const db = await openDb();
 const app = createApp(db);
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
