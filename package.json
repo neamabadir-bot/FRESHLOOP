@@ -9,16 +9,17 @@
   },
   "scripts": {
     "dev": "concurrently -k -n server,client -c green,cyan \"npm:dev:server\" \"npm:dev:client\"",
-    "dev:server": "node --watch --env-file-if-exists=.env server/index.js --port=3001",
+    "dev:server": "node --watch-path=server --env-file-if-exists=.env server/index.js --port=3001",
     "dev:client": "vite --host",
     "build": "vite build",
     "start": "node --env-file-if-exists=.env server/index.js",
     "test": "vitest run"
   },
   "dependencies": {
+    "@neon/auth": "^0.8.2",
     "@neondatabase/serverless": "^1.2.2",
     "express": "^4.21.2",
-    "jsonwebtoken": "^9.0.2",
+    "jose": "^6.3.1",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
