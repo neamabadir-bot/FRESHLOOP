@@ -1,11 +1,11 @@
-# Runs the tests and the production build on every pull request and on every push to main.
+# Runs the tests and the production build on every pull request and on every push to dev and main.
 # No secrets are needed: the tests use PGlite, an in-process Postgres, and never connect to Neon.
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [dev, main]
 
 permissions:
   contents: read

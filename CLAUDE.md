@@ -52,11 +52,27 @@ The project is `quiet-moon-71214997` (freshloop).
 - `VITE_NEON_AUTH_URL` is built into the app by `npm run build`, so it must be set before building.
 - Starting the server changes the schema of the database it is connected to. Check which branch that is first.
 
+## Deployment
+
+The app runs on Railway, in the project FRESHLOOP, as one service (`freshloop`) with two environments:
+
+| Git branch | Railway environment | Neon branch | Site |
+|---|---|---|---|
+| `dev` | dev | `dev` | https://freshloop-dev.up.railway.app |
+| `main` | production | `production` | https://freshloop-production-a3c53a44.up.railway.app |
+
+- Each environment is set to deploy when its Git branch is updated.
+- The environment variables are stored in Railway. After changing `VITE_NEON_AUTH_URL`, the app has to be built again.
+- If a site's address changes, add the new one as a trusted domain in Neon Auth on the matching branch, or sign-in stops working.
+
 ## Workflow
 
-1. Create a branch from an up-to-date `main`. Don't commit to `main` directly.
+1. Create a branch from an up-to-date `dev`. Don't commit to `dev` or `main` directly.
 2. Run `npm test` and `npm run build`.
-3. Open a pull request. GitHub Actions runs the same checks.
-4. Merge only after the project owner approves.
+3. Open a pull request into `dev`. GitHub Actions runs the same checks.
+4. After the merge, check the change on the dev site.
+5. Open a pull request from `dev` into `main` to release it to production.
+
+Merge a pull request only after the project owner approves it.
 
 Never commit `.env`, connection strings or passwords. This repository is public.
