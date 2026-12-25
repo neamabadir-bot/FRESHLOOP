@@ -6,6 +6,12 @@ import { dirname, join } from 'node:path';
 import { openDb } from './db.js';
 import { createApp } from './app.js';
 
+// Load .env here instead of with node's --env-file flag: together with --watch-path, that flag makes Node
+// watch the whole project folder on Windows, so every OneDrive sync or Git command restarted the server.
+// Variables that are already set (for example by the hosting provider) are not overridden.
+const envFile = join(dirname(fileURLToPath(import.meta.url)), '..', '.env');
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+
 // A --port=NNNN argument (used by `npm run dev`) wins over the PORT environment variable.
 const portArg = process.argv.find((a) => a.startsWith('--port='));
 const PORT = Number(portArg?.split('=')[1]) || Number(process.env.PORT) || 3001;

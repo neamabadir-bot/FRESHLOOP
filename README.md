@@ -118,7 +118,7 @@ Set `DATABASE_URL`, `NEON_AUTH_BASE_URL` and `VITE_NEON_AUTH_URL` for the `produ
 ```bash
 npm test
 ```
-19 tests cover the expiry rules (3-day / expiry-day logic, statuses), the receipt parser (English, Hebrew, garbled OCR output) and the API (registration, login, user separation, inventory, receipts, alerts, notification preference).
+20 tests cover the expiry rules (3-day / expiry-day logic, statuses), the receipt parser (English, Hebrew, garbled OCR output) and the API (sign-in checks, user separation, inventory, receipts, alerts, notification preference).
 
 ### Manual test scenario
 1. **Register** a new account (try a short password and a duplicate email to see validation).
