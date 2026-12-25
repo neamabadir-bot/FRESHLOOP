@@ -10,7 +10,7 @@ This repository contains the **first version (MVP)** defined in the project spec
 
 | # | Feature | Where |
 |---|---------|-------|
-| 1 | Sign up and create a personal account with **email + password** | `src/pages/Auth.jsx`, `server/auth.js` |
+| 1 | Sign up and create a personal account with **email + password**, through **Neon Auth** | `src/pages/Auth.jsx`, `src/neonAuth.js`, `server/auth.js` |
 | 2 | **Photograph / scan a supermarket receipt** (phone camera or image) | `src/pages/Scan.jsx` |
 | 3 | **Recognise products** with OCR (text recognition) – names, quantities and prices – and show them for approval | Tesseract.js + `src/lib/receiptParser.js` |
 | 4 | **Correct details, remove non-food items, add products manually** – nothing is added before the user confirms | Review step in `Scan.jsx`, `src/pages/AddItem.jsx` |
@@ -35,7 +35,8 @@ AI recipe suggestions, personal AI agent (text / voice / quick actions), smart s
 
 - **Front end:** React 18 + Vite, React Router, lucide-react icons, mobile-first CSS (no UI framework)
 - **OCR:** [Tesseract.js](https://github.com/naptha/tesseract.js) (Hebrew + English) – runs **on the device**, the photo is never uploaded
-- **Back end:** Node.js + Express, JWT login tokens, passwords hashed with scrypt
+- **Sign-in:** [Neon Auth](https://neon.com/docs/auth/overview.md) (managed Better Auth) through `@neon/auth`. Passwords and sessions are handled by Neon Auth; users are stored in the `neon_auth` schema of the same database.
+- **Back end:** Node.js + Express. Every API request carries a short-lived Neon Auth token (JWT) that the server verifies with `jose` against the branch's public keys.
 - **Database:** [Neon](https://neon.com) serverless Postgres, through `@neondatabase/serverless` (connects over port 443, so it also works on networks that block port 5432). Tests use [PGlite](https://pglite.dev), an in-process Postgres, so they need no network.
 - **Tests:** Vitest + Supertest
 - **Installable app (PWA):** web manifest + service worker (also used for phone notifications)
@@ -48,14 +49,15 @@ freshloop/
 │   ├── index.js          # starts the server (also serves the built app in production)
 │   ├── app.js            # REST API: auth, items, receipts, dashboard, notifications
 │   ├── db.js             # Postgres schema + Neon connection
-│   ├── auth.js           # password hashing + JWT
+│   ├── auth.js           # verifies Neon Auth tokens, links them to the app's users table
 │   └── expiry.js         # expiry status + alert rules (3 days before / on the day)
 ├── src/
 │   ├── pages/            # Auth, Dashboard, Inventory, ItemDetail, AddItem, Scan, Alerts, Settings
 │   ├── components/       # BottomNav, ItemForm, RemoveSheet, shared UI
 │   ├── lib/              # receiptParser.js (OCR text -> products), format.js
 │   ├── i18n.jsx          # English / Hebrew text
-│   ├── auth.jsx          # login state
+│   ├── neonAuth.js       # Neon Auth client + error messages
+│   ├── auth.jsx          # login state (sign up / in / out through Neon Auth)
 │   ├── notifications.jsx # unread alerts + phone notifications
 │   └── styles.css        # design system (greens, whites, natural tones)
 ├── public/               # icon, manifest, service worker, samples/sample-receipt.svg
@@ -83,6 +85,8 @@ The data is stored in the Neon project **freshloop**. Copy `.env.example` to `.e
 
 Use the **`dev`** branch while developing and `production` only for the deployed app. Each team member can create their own branch (`neon branches create --name dev-<name>`) to experiment without affecting others. The tables are created automatically the first time the server starts.
 
+Sign-in uses **Neon Auth** on the same branch. Each branch has its own Auth URL and its own users. Get it with `neon neon-auth status --project-id quiet-moon-71214997 --branch <branch>` (the *Base URL* line) and put it in `.env` twice: as `NEON_AUTH_BASE_URL` (for the server) and `VITE_NEON_AUTH_URL` (for the app). Neon Auth only accepts requests from trusted addresses: `localhost` works by default; add any other address the app runs on (for example the deployed site) with `neon neon-auth domain add https://your-site --branch <branch>`.
+
 ### 3. Start in development mode
 ```bash
 npm run dev
@@ -104,7 +108,7 @@ Create an account and start adding products. Data is stored in the Neon branch f
 npm run build     # builds the app into dist/
 npm start         # serves app + API on http://localhost:3001
 ```
-Set `DATABASE_URL` (the `production` branch) and `JWT_SECRET` (see `.env.example`) in your hosting provider before deploying anywhere public.
+Set `DATABASE_URL`, `NEON_AUTH_BASE_URL` and `VITE_NEON_AUTH_URL` for the `production` branch (see `.env.example`) in your hosting provider before deploying anywhere public, and add the site's address as a Neon Auth trusted domain. Before real users sign up, set up your own e-mail sender (SMTP) in Neon Auth: https://neon.com/docs/auth/production-checklist.md
 
 ---
 
