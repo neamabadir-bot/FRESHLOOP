@@ -1,11 +1,12 @@
 // Product page: details, expiry explanation, "how much is left?" check,
 // quantity updates, editing, and marking the product as consumed / thrown away.
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, CalendarPlus, Info, Loader2, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { useNotifications } from '../notifications.jsx';
+import RecipeCard from '../components/RecipeCard.jsx';
 import ItemForm from '../components/ItemForm.jsx';
 import RemoveSheet from '../components/RemoveSheet.jsx';
 import { Sheet, StatusBadge, TopBar, useToast } from '../components/ui.jsx';
@@ -49,10 +50,12 @@ export default function ItemDetail() {
   const [qty, setQty] = useState(0);
   const [editing, setEditing] = useState(false);
   const [removeType, setRemoveType] = useState(null);
+  const [recipes, setRecipes] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    setRecipes([]);
     api(`/items/${id}`)
       .then((d) => {
         setItem(d.item);
@@ -87,6 +90,10 @@ export default function ItemDetail() {
       setItem(d.item);
       toast(t('saved'));
       refresh().catch(() => {});
+      // Something is left and the date is close: suggest recipes that use it (spec section 8).
+      if (d.item.status === 'expiring' || d.item.status === 'needs_check') {
+        api(`/recipes?item=${item.id}`).then((r) => setRecipes(r.recipes.slice(0, 3))).catch(() => {});
+      }
     } catch {
       toast(t('err_generic'));
     } finally {
@@ -174,6 +181,18 @@ export default function ItemDetail() {
             {needsCheck ? t('confirmAmount') : t('save')}
           </button>
         </section>
+
+        {recipes.length > 0 && (
+          <section>
+            <div className="section-head" style={{ marginTop: 8 }}>
+              <h3>{t('recipesForItem', { item: item.name })}</h3>
+              <Link to="/recipes">{t('allRecipes')}</Link>
+            </div>
+            <div className="list">
+              {recipes.map((r) => <RecipeCard key={r.id} recipe={r} />)}
+            </div>
+          </section>
+        )}
 
         <section className="card">
           <h3 style={{ fontSize: '1.05rem', fontWeight: 600, marginBottom: 12 }}>{t('details')}</h3>

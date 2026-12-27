@@ -329,3 +329,30 @@ p { margin: 0; }
 .loading { display: grid; place-items: center; min-height: 60dvh; color: var(--ink-3); }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Recipes ---------- */
+.action.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; }
+.action.wide .item-main b, .action.wide .item-main span { display: block; }
+.recipe-card {
+  display: flex; align-items: center; gap: 12px; padding: 14px;
+  background: var(--surface); border-radius: var(--radius-sm); border: 1px solid var(--line); color: var(--ink);
+}
+.recipe-card:active { background: var(--surface-2); }
+.recipe-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.recipe-title b { font-weight: 600; }
+.recipe-time { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.recipe-tags { margin-top: 8px; gap: 6px; }
+.recipe-tags:empty { display: none; }
+.recipe-tags .badge { white-space: normal; }
+.card-title { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; font-weight: 600; margin-bottom: 8px; }
+.card-title svg { color: var(--green); }
+.card-sub { margin: 14px 0 2px; font-size: 0.85rem; font-weight: 500; color: var(--ink-2); }
+.ingredients { list-style: none; margin: 0; padding: 0; }
+.ingredients li { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
+.ingredients li + li { border-top: 1px solid var(--line); }
+.ingredients a { color: var(--ink); }
+.ingredients b, .ingredients .item-meta { display: block; font-weight: 500; }
+.ingredients .item-meta { font-weight: 400; }
+.steps { margin: 0; padding-inline-start: 22px; line-height: 1.55; }
+.steps li + li { margin-top: 10px; }
+.steps li::marker { color: var(--green); font-weight: 600; }
