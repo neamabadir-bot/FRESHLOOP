@@ -2,6 +2,7 @@
 import express from 'express';
 import { createNeonAuthVerifier, requireAuth } from './auth.js';
 import { itemStatus, dueAlertKinds, todayISO } from './expiry.js';
+import { matchIngredient, suggestRecipes } from './recipes.js';
 
 export const UNITS = ['pcs', 'kg', 'g', 'L', 'ml', 'pack'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -278,6 +279,31 @@ export function createApp(db, { today = todayISO, verifyToken } = {}) {
       inventory: items.slice(0, 8),
       unread_notifications: unread,
     });
+  });
+
+  // ---------- Recipes ----------
+  const recipesFor = async (userId) => {
+    const t = today();
+    const rows = await db.query(`SELECT * FROM items WHERE user_id = $1 AND removed_at IS NULL ${ACTIVE_ORDER}`, [userId]);
+    return suggestRecipes(rows.map((i) => withStatus(i, t)));
+  };
+
+  // All suggestions, or with ?item=<id> only those that use that product.
+  route('get', '/api/recipes', async (req, res) => {
+    const result = await recipesFor(req.userId);
+    if (req.query.item !== undefined) {
+      const item = await getItem(req.userId, req.query.item);
+      if (!item) return res.status(404).json({ error: 'not_found' });
+      const key = matchIngredient(item.name);
+      result.recipes = result.recipes.filter((r) => r.ingredients.some((i) => i.key === key && i.item));
+    }
+    res.json(result);
+  });
+
+  route('get', '/api/recipes/:id', async (req, res) => {
+    const recipe = (await recipesFor(req.userId)).recipes.find((r) => r.id === req.params.id);
+    if (!recipe) return res.status(404).json({ error: 'not_found' });
+    res.json({ recipe });
   });
 
   // ---------- Notifications ----------

@@ -2,7 +2,7 @@
 // the inventory, and the main actions for adding and updating products.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, CalendarPlus, Leaf, Loader2, PenLine, ScanLine } from 'lucide-react';
+import { Bell, CalendarPlus, ChefHat, ChevronRight, Leaf, Loader2, PenLine, ScanLine } from 'lucide-react';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useI18n } from '../i18n.jsx';
@@ -71,6 +71,14 @@ export default function Dashboard() {
           <span className="ic"><PenLine size={22} /></span>
           <b>{t('addManually')}</b>
           <span>{t('addManuallySub')}</span>
+        </Link>
+        <Link to="/recipes" className="action wide">
+          <span className="ic"><ChefHat size={22} /></span>
+          <div className="item-main">
+            <b>{t('recipesTitle')}</b>
+            <span>{t('recipesSub')}</span>
+          </div>
+          <ChevronRight size={18} className="flip-rtl" color="var(--ink-3)" />
         </Link>
       </div>
 

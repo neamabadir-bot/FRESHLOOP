@@ -9,6 +9,8 @@ import ItemDetail from './pages/ItemDetail.jsx';
 import AddItem from './pages/AddItem.jsx';
 import Scan from './pages/Scan.jsx';
 import Alerts from './pages/Alerts.jsx';
+import Recipes from './pages/Recipes.jsx';
+import RecipeDetail from './pages/RecipeDetail.jsx';
 import Settings from './pages/Settings.jsx';
 
 export default function App() {
@@ -42,6 +44,8 @@ export default function App() {
         <Route path="/items/:id" element={<ItemDetail />} />
         <Route path="/scan" element={<Scan />} />
         <Route path="/alerts" element={<Alerts />} />
+        <Route path="/recipes" element={<Recipes />} />
+        <Route path="/recipes/:id" element={<RecipeDetail />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

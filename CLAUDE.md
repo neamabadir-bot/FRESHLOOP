@@ -4,7 +4,7 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-FRESHLOOP is a mobile-first web app that helps students keep track of the food they have at home and use it before it expires. It is a university project. The scope is the first version (MVP) in the project specification; `README.md` lists its nine features and what is left for later stages. Don't add features that are not in the specification.
+FRESHLOOP is a mobile-first web app that helps students keep track of the food they have at home and use it before it expires. It is a university project. The scope is the first version (MVP) in the project specification plus recipe suggestions (spec section 8); `README.md` lists the features and what is left for later stages. Don't add features that are not in the specification.
 
 ## Commands
 
@@ -26,6 +26,7 @@ npm start        # serves dist/ and the API from one server
 - **Database:** Neon Postgres. The schema is the `SCHEMA` string in `server/db.js` and runs every time the server starts, so each statement must be safe to run repeatedly.
 - **Sign-in:** Neon Auth. The browser talks to it directly and passwords never reach this server. `server/auth.js` verifies the token and links it to a row in `users` through `auth_user_id`.
 - **Receipt scanning:** Tesseract.js runs in the browser. `src/lib/receiptParser.js` turns the text into products.
+- **Recipes:** `server/recipes.js` matches inventory product names to `server/recipeData.js` with fixed rules, not AI. A new ingredient needs its names in both languages.
 
 ## Rules that must keep working
 
@@ -34,6 +35,7 @@ npm start        # serves dist/ and the API from one server
 - "Use by" (safety) and "best before" (quality) are different and stay separate.
 - Alerts are created 3 days before the date and on the date, and only for users who have alerts turned on.
 - Products are never removed automatically. On the expiry date they get the status "needs check".
+- Recipes never use a product past its "use by" date.
 - Every query on a user's data filters by `user_id`.
 
 ## Conventions

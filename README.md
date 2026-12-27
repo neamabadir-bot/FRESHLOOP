@@ -20,6 +20,11 @@ This repository contains the **first version (MVP)** defined in the project spec
 | 8 | **Expiry alerts**: 3 days before the date ("check how much is left") and on the date (status **"Needs check"**). Products are **never deleted automatically**. Each user chooses whether to get alerts. | `server/expiry.js`, `server/app.js`, `src/pages/Alerts.jsx` |
 | 9 | **Dashboard** showing the inventory and the products that need attention, with the main add / update actions | `src/pages/Dashboard.jsx` |
 
+### Added after the MVP: recipe suggestions (spec section 8)
+`server/recipes.js` matches the products in the signed-in user's inventory (by name, in English or Hebrew) to a built-in recipe collection in `server/recipeData.js`. Recipes that use products close to their date come first, products past their "use by" date are never used, and each recipe shows its ingredients, what is missing and the preparation steps. After the user updates the quantity of a product close to its date, recipes that use it are shown on its page. Screens: `src/pages/Recipes.jsx`, `src/pages/RecipeDetail.jsx`.
+
+The spec describes this feature as AI-based. This version uses fixed rules and a fixed collection, **not AI**: it needs no paid service or key, and no inventory data leaves the app.
+
 The trust principles from the spec are built in:
 - Expiry dates in this version are always **entered or confirmed by the user** – the app never presents a guess as a certain date.
 - "Use by" items past their date are flagged as not to be used; "best before" items show an explanation that the date is about quality, with the limits of what the app can know.
@@ -27,7 +32,7 @@ The trust principles from the spec are built in:
 The interface is available in **English and Hebrew** (with right-to-left layout).
 
 ### Planned for later stages (not in this MVP, per spec sections 8–12 and 19)
-AI recipe suggestions, personal AI agent (text / voice / quick actions), smart shopping list, shared households with invite links and admins, Google / Apple / phone sign-in, AI-estimated shelf life, statistics and money-saving estimates, Arabic and Russian.
+AI-generated recipes and recipe chat (preferences, ingredient substitutes), personal AI agent (text / voice / quick actions), smart shopping list, shared households with invite links and admins, Google / Apple / phone sign-in, AI-estimated shelf life, statistics and money-saving estimates, Arabic and Russian.
 
 ---
 
@@ -47,13 +52,15 @@ AI recipe suggestions, personal AI agent (text / voice / quick actions), smart s
 freshloop/
 ├── server/
 │   ├── index.js          # starts the server (also serves the built app in production)
-│   ├── app.js            # REST API: auth, items, receipts, dashboard, notifications
+│   ├── app.js            # REST API: auth, items, receipts, dashboard, recipes, notifications
 │   ├── db.js             # Postgres schema + Neon connection
 │   ├── auth.js           # verifies Neon Auth tokens, links them to the app's users table
+│   ├── recipes.js        # matches the inventory to recipes and ranks them
+│   ├── recipeData.js     # recipe collection and ingredient names (English / Hebrew)
 │   └── expiry.js         # expiry status + alert rules (3 days before / on the day)
 ├── src/
-│   ├── pages/            # Auth, Dashboard, Inventory, ItemDetail, AddItem, Scan, Alerts, Settings
-│   ├── components/       # BottomNav, ItemForm, RemoveSheet, shared UI
+│   ├── pages/            # Auth, Dashboard, Inventory, ItemDetail, AddItem, Scan, Recipes, RecipeDetail, Alerts, Settings
+│   ├── components/       # BottomNav, ItemForm, RecipeCard, RemoveSheet, shared UI
 │   ├── lib/              # receiptParser.js (OCR text -> products), format.js
 │   ├── i18n.jsx          # English / Hebrew text
 │   ├── neonAuth.js       # Neon Auth client + error messages
@@ -118,7 +125,7 @@ Set `DATABASE_URL`, `NEON_AUTH_BASE_URL` and `VITE_NEON_AUTH_URL` for the `produ
 ```bash
 npm test
 ```
-20 tests cover the expiry rules (3-day / expiry-day logic, statuses), the receipt parser (English, Hebrew, garbled OCR output) and the API (sign-in checks, user separation, inventory, receipts, alerts, notification preference).
+50 tests cover the expiry rules (3-day / expiry-day logic, statuses), the receipt parser (English, Hebrew, garbled OCR output), the recipe suggestions (product matching, ranking, missing ingredients, "use by" safety) and the API (sign-in checks, user separation, inventory, receipts, alerts, notification preference).
 
 ### Manual test scenario
 1. **Register** a new account (try a short password and a duplicate email to see validation).
@@ -129,7 +136,8 @@ npm test
 5. **Alerts**: open an alert → the product page asks **"How much is left?"**. Lower the quantity and confirm.
 6. Set a quantity to **0** → choose **Used it** or **Threw it away** (reason optional). Check **Inventory → History**.
 7. **Add manually** a product without a date → it appears under "Missing expiry dates".
-8. **Settings**: turn expiry alerts off/on, enable phone notifications, switch to **עברית**.
+8. **Recipe ideas** (card on the dashboard): recipes that use the products closest to their date come first. Open one to see the ingredients, what is missing and the steps.
+9. **Settings**: turn expiry alerts off/on, enable phone notifications, switch to **עברית**.
 
 ---
 
